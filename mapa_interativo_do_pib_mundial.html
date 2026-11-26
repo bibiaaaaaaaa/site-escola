@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PIB Mundial e Análise Econômica Interativa</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js para gráficos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- D3 & TopoJSON para o Mapa SVG -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Fonte Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .country {
+            transition: all 0.2s ease;
+            cursor: pointer;
+            stroke: #374151;
+            stroke-width: 0.4px;
+        }
+        .country:hover {
+            fill: #6366f1 !important;
+            stroke: #ffffff;
+            stroke-width: 1.5px;
+            filter: drop-shadow(0px 0px 6px rgba(99, 102, 241, 0.7));
+        }
+        .country.selected {
+            fill: #4f46e5 !important;
+            stroke: #ffffff;
+            stroke-width: 2px;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #111827; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+    </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen flex flex-col">
+
+    <!-- Header Navigation -->
+    <header class="bg-gray-900/90 backdrop-blur border-b border-gray-800 sticky top-0 z-50 px-4 py-3">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="p-2.5 bg-gradient-to-tr from-indigo-600 to-cyan-500 rounded-xl text-white shadow-lg shadow-indigo-500/20">
+                    <i class="fa-solid fa-earth-americas text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-extrabold bg-gradient-to-r from-indigo-400 via-cyan-300 to-teal-400 bg-clip-text text-transparent">
+                        EcoWorld Pro - Dashboard do PIB Global
+                    </h1>
+                    <p class="text-xs text-gray-400">Análise Completa de Influência, Setores e Indicadores Econômicos Globais</p>
+                </div>
+            </div>
+
+            <!-- Pesquisa e Filtros -->
+            <div class="flex items-center gap-3 w-full md:w-auto">
+                <div class="relative w-full md:w-72">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+                    <input type="text" id="searchInput" placeholder="Buscar país (ex: Brasil, Catar, Singapura)..." 
+                           class="w-full bg-gray-900 border border-gray-700/80 rounded-xl pl-9 pr-4 py-2 text-sm text-gray-200 focus:outline-none focus:border-indigo-500 transition shadow-inner">
+                </div>
+                <button id="toggleRankBtn" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap">
+                    <i class="fa-solid fa-list-ol text-indigo-400"></i> Ranking
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 space-y-4">
+        
+        <!-- Grid Superior: Mapa + Card Principal -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            
+            <!-- Coluna Mapa (7/12 Desktop) -->
+            <section class="lg:col-span-7 flex flex-col bg-gray-900/60 border border-gray-800 rounded-2xl p-4 overflow-hidden shadow-2xl relative min-h-[460px]">
+                <div class="flex justify-between items-center mb-3 z-10">
+                    <div>
+                        <h2 class="text-base font-bold text-gray-200 flex items-center gap-2">
+                            <i class="fa-solid fa-map-location-dot text-indigo-400"></i> Mapa Global de Produção Econômica
+                        </h2>
+                        <p class="text-xs text-gray-400">Clique em qualquer continente ou nação para abrir o dossiê detalhado</p>
+                    </div>
+                    <div class="flex gap-1 bg-gray-950 p-1 rounded-xl border border-gray-800 text-xs">
+                        <button id="zoomInBtn" title="Aumentar Zoom" class="w-8 h-8 flex items-center justify-center bg-gray-800 hover:bg-gray-700 rounded-lg text-gray-200 transition"><i class="fa-solid fa-plus"></i></button>
+                        <button id="zoomOutBtn" title="Diminuir Zoom" class="w-8 h-8 flex items-center justify-center bg-gray-800 hover:bg-gray-700 rounded-lg text-gray-200 transition"><i class="fa-solid fa-minus"></i></button>
+                        <button id="resetMapBtn" title="Redefinir Visão" class="px-2.5 h-8 flex items-center justify-center bg-gray-800 hover:bg-gray-700 rounded-lg text-gray-200 gap-1 transition"><i class="fa-solid fa-rotate-left"></i> Reset</button>
+                    </div>
+                </div>
+
+                <!-- SVG Container -->
+                <div id="mapContainer" class="flex-1 w-full relative flex items-center justify-center bg-gray-950/70 rounded-xl border border-gray-800/80 overflow-hidden cursor-grab active:cursor-grabbing">
+                    <div id="mapLoading" class="absolute inset-0 flex items-center justify-center bg-gray-950/90 z-20 backdrop-blur-sm">
+                        <div class="flex flex-col items-center gap-3">
+                            <div class="w-9 h-9 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+                            <span class="text-xs text-gray-400 font-medium">Carregando dados cartográficos globais...</span>
+                        </div>
+                    </div>
+                    <svg id="worldMap" class="w-full h-full min-h-[380px]"></svg>
+                </div>
+
+                <!-- Legenda do Mapa -->
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400 border-t border-gray-800/80 pt-2">
+                    <div class="flex items-center gap-3 text-[11px]">
+                        <span class="text-gray-400 font-medium">PIB Total:</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> > $2 Tri</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span> $500B - $2 Tri</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> $100B - $500B</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-gray-600"></span> < $100B</span>
+                    </div>
+                    <div id="mapHoverInfo" class="font-semibold text-indigo-400 text-xs">Passe o cursor sobre um país</div>
+                </div>
+            </section>
+
+            <!-- Coluna Painel de Detalhes (5/12 Desktop) -->
+            <section class="lg:col-span-5 flex flex-col gap-4">
+                
+                <!-- Card Principal -->
+                <div class="bg-gray-900/60 border border-gray-800 rounded-2xl p-5 shadow-2xl flex-1 flex flex-col justify-between">
+                    <div>
+                        <!-- Header do País -->
+                        <div class="flex items-center justify-between border-b border-gray-800 pb-3 mb-4">
+                            <div class="flex items-center gap-3">
+                                <span id="countryFlag" class="text-4xl shadow-sm">🌐</span>
+                                <div>
+                                    <h2 id="countryName" class="text-2xl font-extrabold text-white tracking-tight">Selecione um País</h2>
+                                    <p id="countryRegion" class="text-xs text-indigo-400 font-medium">Clique no mapa para analisar dados econômicos</p>
+                                </div>
+                            </div>
+                            <div class="text-right bg-gray-950 px-3 py-1.5 rounded-xl border border-gray-800">
+                                <span class="text-[10px] text-gray-400 uppercase tracking-wider block">Ranking PIB</span>
+                                <span id="gdpRank" class="text-lg font-black text-indigo-400">#-</span>
+                            </div>
+                        </div>
+
+                        <!-- Métricas Rápidas -->
+                        <div class="grid grid-cols-2 gap-3 mb-4">
+                            <div class="bg-gray-950/80 p-3 rounded-xl border border-gray-800/80">
+                                <span class="text-[11px] text-gray-400 flex items-center gap-1">
+                                    <i class="fa-solid fa-vault text-emerald-400"></i> PIB Nom. Total (USD)
+                                </span>
+                                <p id="gdpTotal" class="text-xl font-extrabold text-gray-100 mt-0.5">$0.00</p>
+                            </div>
+                            <div class="bg-gray-950/80 p-3 rounded-xl border border-gray-800/80">
+                                <span class="text-[11px] text-gray-400 flex items-center gap-1">
+                                    <i class="fa-solid fa-chart-pie text-cyan-400"></i> % Economia Mundial
+                                </span>
+                                <p id="gdpGlobalShare" class="text-xl font-extrabold text-gray-100 mt-0.5">0.00%</p>
+                            </div>
+                        </div>
+
+                        <!-- Indicadores Complementares -->
+                        <div class="grid grid-cols-3 gap-2 mb-4 text-center">
+                            <div class="bg-gray-950/40 p-2 rounded-lg border border-gray-800/60">
+                                <span class="text-[10px] text-gray-400 block">PIB Per Capita</span>
+                                <span id="gdpPerCapita" class="text-xs font-bold text-gray-200">$-</span>
+                            </div>
+                            <div class="bg-gray-950/40 p-2 rounded-lg border border-gray-800/60">
+                                <span class="text-[10px] text-gray-400 block">Inflação Anual</span>
+                                <span id="inflationRate" class="text-xs font-bold text-emerald-400">-</span>
+                            </div>
+                            <div class="bg-gray-950/40 p-2 rounded-lg border border-gray-800/60">
+                                <span class="text-[10px] text-gray-400 block">População</span>
+                                <span id="populationCount" class="text-xs font-bold text-gray-200">-</span>
+                            </div>
+                        </div>
+
+                        <!-- Gráfico de Rosca: Setores -->
+                        <div class="mb-4">
+                            <h3 class="text-xs font-bold text-gray-300 uppercase tracking-wider mb-2 flex justify-between items-center">
+                                <span>Composição Setorial do PIB</span>
+                                <i class="fa-solid fa-chart-donut text-indigo-400"></i>
+                            </h3>
+                            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center bg-gray-950/60 p-3 rounded-xl border border-gray-800">
+                                <div class="md:col-span-5 h-32 flex items-center justify-center relative">
+                                    <canvas id="sectorsChart"></canvas>
+                                </div>
+                                <div class="md:col-span-7 space-y-1.5 text-xs">
+                                    <div class="flex justify-between items-center p-1.5 rounded-lg bg-emerald-950/40 border border-emerald-800/40">
+                                        <span class="flex items-center gap-1.5 text-emerald-300 font-medium text-[11px]">
+                                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Serviços
+                                        </span>
+                                        <span id="sectorServices" class="font-bold text-emerald-400">0%</span>
+                                    </div>
+                                    <div class="flex justify-between items-center p-1.5 rounded-lg bg-blue-950/40 border border-blue-800/40">
+                                        <span class="flex items-center gap-1.5 text-blue-300 font-medium text-[11px]">
+                                            <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span> Indústria
+                                        </span>
+                                        <span id="sectorIndustry" class="font-bold text-blue-400">0%</span>
+                                    </div>
+                                    <div class="flex justify-between items-center p-1.5 rounded-lg bg-amber-950/40 border border-amber-800/40">
+                                        <span class="flex items-center gap-1.5 text-amber-300 font-medium text-[11px]">
+                                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Agricultura
+                                        </span>
+                                        <span id="sectorAgriculture" class="font-bold text-amber-400">0%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Grid Inferior: Influência Econômica + Histórico PIB -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            
+            <!-- Influência e Análise Geopolítica (7/12) -->
+            <section class="lg:col-span-7 bg-gray-900/60 border border-gray-800 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+                <div>
+                    <h3 class="text-sm font-bold text-gray-200 mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-bullseye text-indigo-400"></i> Impacto Geopolítico, Exportações & Motores Econômicos
+                    </h3>
+                    <p id="economicInfluence" class="text-xs text-gray-300 leading-relaxed mb-4">
+                        Selecione um país para carregar uma análise completa sobre a importância comercial, principais setores exportadores e impacto nas cadeias de suprimento globais.
+                    </p>
+                </div>
+                
+                <div id="keyExportsContainer" class="pt-3 border-t border-gray-800/80">
+                    <span class="text-gray-400 text-[11px] font-semibold block mb-2">Principais Polos Produtivos, Exportações e Parceiros Comerciais:</span>
+                    <div id="highlightsChips" class="flex flex-wrap gap-1.5">
+                        <!-- Populado via JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- Gráfico de Linha: Histórico do PIB (5/12) -->
+            <section class="lg:col-span-5 bg-gray-900/60 border border-gray-800 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="text-sm font-bold text-gray-200 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-line text-cyan-400"></i> Trajetória do PIB (Histórico e Projeções)
+                    </h3>
+                    <span class="text-[10px] text-gray-400">Em Bilhões USD</span>
+                </div>
+                <div class="h-44 relative w-full flex items-center justify-center">
+                    <canvas id="historyChart"></canvas>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Modal Lateral do Ranking de Países -->
+    <div id="rankModal" class="fixed inset-0 bg-gray-950/80 backdrop-blur-sm z-50 flex justify-end hidden">
+        <div class="bg-gray-900 border-l border-gray-800 w-full max-w-md h-full flex flex-col shadow-2xl p-4">
+            <div class="flex justify-between items-center pb-3 border-b border-gray-800">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-ranking-star text-indigo-400"></i> Ranking de Economias
+                </h3>
+                <button id="closeRankBtn" class="text-gray-400 hover:text-white p-1 text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="py-3 flex gap-2">
+                <button id="sortByGdp" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-xs py-1.5 px-2 rounded-lg font-semibold text-white">Por PIB Total</button>
+                <button id="sortByPerCapita" class="flex-1 bg-gray-800 hover:bg-gray-700 text-xs py-1.5 px-2 rounded-lg font-semibold text-gray-300">Por Per Capita</button>
+            </div>
+            <div id="rankList" class="flex-1 overflow-y-auto space-y-2 pr-1">
+                <!-- Lista de Países Populada via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Script da Aplicação -->
+    <script>
+        // Data Store Global Ampliado com Dados Atualizados (2024-2026)
+        const countriesData = {
+            "USA": {
+                name: "Estados Unidos", flag: "🇺🇸", region: "América do Norte",
+                gdp: 28780, rank: 1, perCapita: 85370, inflation: "2.4%", population: "337 Mi",
+                sectors: { services: 77.6, industry: 18.2, agriculture: 4.2 },
+                highlights: ["Tecnologia & IA", "Mercado Financeiro (Wall St)", "Energia & Xisto", "Aeroespacial", "Parceiros: México, China, Canadá"],
+                history: [18220, 18715, 19519, 20580, 21372, 20893, 22996, 25462, 27360, 28780],
+                influence: "Maior economia do planeta e pilar do sistema financeiro mundial. Emissor do Dólar (moeda global de reserva). Lidera as revoluções tecnológicas de IA, biotecnologia, defesa e mercados de capitais."
+            },
+            "CHN": {
+                name: "China", flag: "🇨🇳", region: "Ásia Oriental",
+                gdp: 18530, rank: 2, perCapita: 13140, inflation: "0.5%", population: "1.40 Bi",
+                sectors: { services: 54.6, industry: 38.3, agriculture: 7.1 },
+                highlights: ["Eletrônicos & Chips", "Veículos Elétricos (BYD)", "Painéis Solares", "Parceiros: EUA, ASEAN, UE, Brasil"],
+                history: [10480, 11060, 11230, 12310, 13890, 14280, 17730, 17960, 17790, 18530],
+                influence: "Superpotência industrial e manufatureira. É a principal consumidora mundial de matérias-primas e commodities (minério, soja, cobre). Lidera a transição global para energia limpa e veículos elétricos."
+            },
+            "DEU": {
+                name: "Alemanha", flag: "🇩🇪", region: "Europa",
+                gdp: 4590, rank: 3, perCapita: 54200, inflation: "2.0%", population: "84 Mi",
+                sectors: { services: 69.3, industry: 26.8, agriculture: 3.9 },
+                highlights: ["Indústria Automotiva", "Maquinário de Precisão", "Química Fina", "Parceiros: EUA, França, Holanda, China"],
+                history: [3890, 3380, 3470, 3680, 3960, 3850, 4260, 4070, 4450, 4590],
+                influence: "Coração econômico e industrial da União Europeia. Destaca-se por engenharia automotiva de luxo, inovação química e produtos industriais de altíssimo valor agregado."
+            },
+            "JPN": {
+                name: "Japão", flag: "🇯🇵", region: "Ásia Oriental",
+                gdp: 4110, rank: 4, perCapita: 33100, inflation: "2.5%", population: "123 Mi",
+                sectors: { services: 69.5, industry: 29.5, agriculture: 1.0 },
+                highlights: ["Robótica Industrial", "Automóveis (Toyota)", "Eletrônica de Ponta", "Parceiros: China, EUA, Coreia do Sul"],
+                history: [4400, 4920, 4860, 5040, 5120, 5050, 5010, 4230, 4210, 4110],
+                influence: "Pioneiro global em eletrônica avançada, automação industrial e robótica. Grande credor internacional e detentor de vastas reservas externas."
+            },
+            "IND": {
+                name: "Índia", flag: "🇮🇳", region: "Sul da Ásia",
+                gdp: 3950, rank: 5, perCapita: 2730, inflation: "4.6%", population: "1.44 Bi",
+                sectors: { services: 54.8, industry: 28.2, agriculture: 17.0 },
+                highlights: ["Serviços de TI & Software", "Farmacêutica", "Refino", "Parceiros: EUA, EAU, China, Rússia"],
+                history: [2040, 2100, 2290, 2650, 2700, 2660, 3150, 3380, 3570, 3950],
+                influence: "A economia de grande porte que mais cresce no mundo. Polo global de exportação de serviços de tecnologia da informação, softwares, produtos farmacêuticos genéricos e manufatura emergente."
+            },
+            "GBR": {
+                name: "Reino Unido", flag: "🇬🇧", region: "Europa",
+                gdp: 3500, rank: 6, perCapita: 51000, inflation: "2.2%", population: "68 Mi",
+                sectors: { services: 79.0, industry: 20.2, agriculture: 0.8 },
+                highlights: ["Mercado Financeiro de Londres", "Seguros Globais", "Aeroespacial", "Parceiros: EUA, Alemanha, Holanda"],
+                history: [3060, 2930, 2700, 2860, 2880, 2710, 3140, 3080, 3340, 3500],
+                influence: "Londres atua como a capital financeira da Europa e hub global para fundos de investimento, arbitragem internacional, seguros marítimos e serviços jurídicos multinacionais."
+            },
+            "FRA": {
+                name: "França", flag: "🇫🇷", region: "Europa",
+                gdp: 3130, rank: 7, perCapita: 46000, inflation: "1.9%", population: "68 Mi",
+                sectors: { services: 78.8, industry: 19.5, agriculture: 1.7 },
+                highlights: ["Luxo & Moda (LVMH)", "Aviação (Airbus)", "Energia Nuclear", "Parceiros: Alemanha, Itália, Espanha, EUA"],
+                history: [2430, 2470, 2590, 2790, 2720, 2630, 2960, 2780, 3030, 3130],
+                influence: "Maior destino turístico do mundo e líder nos setores de marcas de artigos de luxo, cosméticos, agricultura europeia e aviação civil avançada."
+            },
+            "BRA": {
+                name: "Brasil", flag: "🇧🇷", region: "América do Sul",
+                gdp: 2330, rank: 8, perCapita: 11050, inflation: "4.1%", population: "216 Mi",
+                sectors: { services: 67.3, industry: 25.9, agriculture: 6.8 },
+                highlights: ["Agro (Soja, Milho, Carne)", "Minério de Ferro (Vale)", "Petróleo Pré-Sal", "Parceiros: China, EUA, Argentina, UE"],
+                history: [2455, 1800, 1795, 2063, 1916, 1476, 1649, 1920, 2170, 2330],
+                influence: "Líder econômico da América Latina e superpotência agroalimentar. Tem papel chave na transição energética, produção de biocombustíveis, exportação de alimentos e minérios estratégicos."
+            },
+            "ITA": {
+                name: "Itália", flag: "🇮🇹", region: "Europa",
+                gdp: 2330, rank: 9, perCapita: 39600, inflation: "1.3%", population: "59 Mi",
+                sectors: { services: 73.9, industry: 24.2, agriculture: 1.9 },
+                highlights: ["Design & Moda", "Automotores de Alta Performance", "Maquinário", "Parceiros: Alemanha, França, EUA"],
+                history: [1830, 1870, 1960, 2090, 2020, 1890, 2120, 2020, 2250, 2330],
+                influence: "Destaca-se por marcas mundiais de vestuário e automóveis esportivos de luxo, alimentos artesanais protegidos e fabricação de máquinas industriais."
+            },
+            "CAN": {
+                name: "Canadá", flag: "🇨🇦", region: "América do Norte",
+                gdp: 2240, rank: 10, perCapita: 54800, inflation: "2.5%", population: "41 Mi",
+                sectors: { services: 67.0, industry: 31.0, agriculture: 2.0 },
+                highlights: ["Petróleo & Urânio", "Minérios Raros", "Tecnologia & IA", "Parceiros: EUA, China, Reino Unido"],
+                history: [1800, 1560, 1520, 1640, 1720, 1640, 1980, 2130, 2140, 2240],
+                influence: "Riquíssimo em recursos energéticos, florestais e minerais cruciais para a transição tecnológica global. Forte integração econômica com os EUA."
+            },
+            "RUS": {
+                name: "Rússia", flag: "🇷🇺", region: "Eurásia",
+                gdp: 2060, rank: 11, perCapita: 14300, inflation: "8.2%", population: "144 Mi",
+                sectors: { services: 56.0, industry: 40.0, agriculture: 4.0 },
+                highlights: ["Gás & Petróleo Bruto", "Fertilizantes Elétricos", "Trigo", "Parceiros: China, Índia, Turquia"],
+                history: [2060, 1360, 1280, 1570, 1660, 1490, 1780, 2240, 1860, 2060],
+                influence: "Exportador dominante de recursos energéticos, fertilizantes agrícolas e metais pesados. Suas exportações influenciam os preços globais de alimentos e energia."
+            },
+            "MEX": {
+                name: "México", flag: "🇲🇽", region: "América do Norte",
+                gdp: 1810, rank: 12, perCapita: 13900, inflation: "4.5%", population: "129 Mi",
+                sectors: { services: 60.0, industry: 36.0, agriculture: 4.0 },
+                highlights: ["Montadoras Auto", "Eletrônicos & Telas", "Nearshoring", "Parceiros: EUA, Canadá, China"],
+                history: [1310, 1170, 1080, 1160, 1220, 1070, 1290, 1410, 1790, 1810],
+                influence: "Hub de manufatura industrial da América do Norte. Beneficiado intensamente pelo 'nearshoring' de fábricas vindas da Ásia para abastecer os EUA."
+            },
+            "AUS": {
+                name: "Austrália", flag: "🇦🇺", region: "Oceania",
+                gdp: 1790, rank: 13, perCapita: 66500, inflation: "3.4%", population: "27 Mi",
+                sectors: { services: 71.0, industry: 26.0, agriculture: 3.0 },
+                highlights: ["Lítio & Minério de Ferro", "Gás GNL", "Educação Internacional", "Parceiros: China, Japão, Coreia do Sul, EUA"],
+                history: [1460, 1350, 1210, 1330, 1430, 1330, 1550, 1680, 1720, 1790],
+                influence: "Fornecedora estratégica de matérias-primas e energia para as maiores economias industriais da Ásia."
+            },
+            "KOR": {
+                name: "Coreia do Sul", flag: "🇰🇷", region: "Ásia Oriental",
+                gdp: 1760, rank: 14, perCapita: 34100, inflation: "2.4%", population: "51 Mi",
+                sectors: { services: 57.0, industry: 41.0, agriculture: 2.0 },
+                highlights: ["Chips de Memória (Samsung/SK)", "Navios Metaneiros", "Carros Elétricos", "Parceiros: China, EUA, Vietnã"],
+                history: [1480, 1470, 1500, 1620, 1720, 1640, 1810, 1670, 1710, 1760],
+                influence: "Líder absoluta no mercado global de microchips de memória DRAM/NAND, construção naval pesada e eletrônicos de consumo."
+            },
+            "ESP": {
+                name: "Espanha", flag: "🇪🇸", region: "Europa",
+                gdp: 1650, rank: 15, perCapita: 34500, inflation: "2.8%", population: "48 Mi",
+                sectors: { services: 74.0, industry: 23.0, agriculture: 3.0 },
+                highlights: ["Turismo & Gastronomia", "Parques Eólicos/Solares", "Infraestrutura", "Parceiros: França, Alemanha, Portugal"],
+                history: [1370, 1200, 1230, 1310, 1420, 1280, 1430, 1400, 1580, 1650],
+                influence: "Líder global em transição energética renovável e grandes consórcios multinacionais de engenharia e gestão de infraestrutura."
+            },
+            "IDN": {
+                name: "Indonésia", flag: "🇮🇩", region: "Sudeste Asiático",
+                gdp: 1480, rank: 16, perCapita: 5270, inflation: "2.6%", population: "279 Mi",
+                sectors: { services: 44.0, industry: 43.0, agriculture: 13.0 },
+                highlights: ["Processamento de Níquel", "Óleo de Palma", "Carvão Mineral", "Parceiros: China, EUA, Japão"],
+                history: [890, 860, 930, 1010, 1040, 1060, 1180, 1310, 1370, 1480],
+                influence: "Detém as maiores reservas mundiais de Níquel refinado, sendo elemento central na produção de baterias de veículos elétricos."
+            },
+            "NLD": {
+                name: "Holanda (Países Baixos)", flag: "🇳🇱", region: "Europa",
+                gdp: 1140, rank: 17, perCapita: 63700, inflation: "2.6%", population: "18 Mi",
+                sectors: { services: 76.5, industry: 21.5, agriculture: 2.0 },
+                highlights: ["Litografia de Chips (ASML)", "Porto de Roterdã", "Agrotech", "Parceiros: Alemanha, Bélgica, França, EUA"],
+                history: [760, 780, 830, 910, 910, 900, 1020, 1000, 1090, 1140],
+                influence: "A ASML holandesa produz as máquinas de litografia UV extremamente avançadas sem as quais o mundo não fabrica chips modernos. Abriga o maior porto da Europa."
+            },
+            "TUR": {
+                name: "Turquia", flag: "🇹🇷", region: "Eurásia",
+                gdp: 1130, rank: 18, perCapita: 13200, inflation: "49.0%", population: "86 Mi",
+                sectors: { services: 54.0, industry: 39.0, agriculture: 7.0 },
+                highlights: ["Drones & Tecnologia Militar", "Indústria Têxtil", "Logística Euroasiática", "Parceiros: Alemanha, Rússia, EUA"],
+                history: [930, 860, 860, 850, 780, 720, 810, 905, 1100, 1130],
+                influence: "Hub logístico fundamental ligando a Europa ao Oriente Médio e Ásia Central. Destaca-se na produção de equipamentos de defesa avançados."
+            },
+            "SAU": {
+                name: "Arábia Saudita", flag: "🇸🇦", region: "Oriente Médio",
+                gdp: 1110, rank: 19, perCapita: 33200, inflation: "1.7%", population: "36 Mi",
+                sectors: { services: 48.0, industry: 49.0, agriculture: 3.0 },
+                highlights: ["Exportação de Petróleo (Aramco)", "Fundos de Investimento (PIF)", "Petroquímica", "Parceiros: China, Índia, Japão, EUA"],
+                history: [750, 650, 640, 690, 790, 700, 830, 1100, 1070, 1110],
+                influence: "Líder de fato da OPEP+. Controla o preço global do petróleo bruto e investe centenas de bilhões em tecnologia e esportes através de seu fundo soberano."
+            },
+            "CHE": {
+                name: "Suíça", flag: "🇨🇭", region: "Europa",
+                gdp: 930, rank: 20, perCapita: 105000, inflation: "1.2%", population: "8.9 Mi",
+                sectors: { services: 74.0, industry: 25.5, agriculture: 0.5 },
+                highlights: ["Gestão de Fortunas", "Farmacêutica (Roche/Novartis)", "Relógios de Luxo", "Parceiros: Alemanha, EUA, China"],
+                history: [710, 680, 670, 680, 710, 750, 810, 810, 885, 930],
+                influence: "Centro financeiro e de arbitragem internacional. Referência em retenção de capital seguro, produtos químicos e biotecnologia avançada."
+            },
+            "POL": {
+                name: "Polônia", flag: "🇵🇱", region: "Europa",
+                gdp: 840, rank: 21, perCapita: 22400, inflation: "3.8%", population: "37 Mi",
+                sectors: { services: 64.0, industry: 33.0, agriculture: 3.0 },
+                highlights: ["Eletrodomésticos", "Games & TI", "Peças Automotivas", "Parceiros: Alemanha, República Tcheca, França"],
+                history: [470, 470, 520, 590, 590, 590, 680, 690, 810, 840],
+                influence: "O motor de crescimento industrial que mais se destaca no leste europeu, absorvendo linhas de produção estratégicas de alta tecnologia."
+            },
+            "TWN": {
+                name: "Taiwan", flag: "🇹🇼", region: "Ásia Oriental",
+                gdp: 790, rank: 22, perCapita: 34000, inflation: "2.1%", population: "23.5 Mi",
+                sectors: { services: 62.0, industry: 36.5, agriculture: 1.5 },
+                highlights: ["Fundição de Chips (TSMC)", "Hardware & Servidores", "Telas LED", "Parceiros: China, EUA, Japão"],
+                history: [530, 550, 590, 610, 610, 660, 770, 760, 750, 790],
+                influence: "Fabricante de mais de 60% de todos os semiconcondutores do planeta e mais de 90% dos chips de ponta (TSMC). Vital para a economia digital do século XXI."
+            },
+            "BEL": {
+                name: "Bélgica", flag: "🇧🇪", region: "Europa",
+                gdp: 650, rank: 23, perCapita: 55400, inflation: "2.3%", population: "11.7 Mi",
+                sectors: { services: 77.0, industry: 22.0, agriculture: 1.0 },
+                highlights: ["Biocombustíveis & Química", "Lapidação de Diamantes", "Logística Portuária", "Parceiros: Alemanha, França, Holanda"],
+                history: [460, 470, 500, 540, 530, 520, 600, 580, 630, 650],
+                influence: "Hub logístico, político (Sede da União Europeia) e distribuidor de vacinas e biotecnologia para o continente europeu."
+            },
+            "SWE": {
+                name: "Suécia", flag: "🇸🇪", region: "Europa",
+                gdp: 620, rank: 24, perCapita: 58600, inflation: "1.9%", population: "10.5 Mi",
+                sectors: { services: 75.0, industry: 23.5, agriculture: 1.5 },
+                highlights: ["Startups Tech (Spotify)", "Veículos (Volvo)", "Telecom (Ericsson)", "Parceiros: Alemanha, Noruega, EUA"],
+                history: [500, 510, 540, 550, 530, 540, 630, 590, 590, 620],
+                influence: "Referência mundial em inovação limpa, desenvolvimento sustentável e modelo social de alta produtividade."
+            },
+            "ARG": {
+                name: "Argentina", flag: "🇦🇷", region: "América do Sul",
+                gdp: 610, rank: 25, perCapita: 13200, inflation: "140%", population: "46 Mi",
+                sectors: { services: 55.0, industry: 34.0, agriculture: 11.0 },
+                highlights: ["Derivados de Soja", "Carne Bovina", "Lítio & Gás (Vaca Muerta)", "Parceiros: Brasil, China, EUA"],
+                history: [520, 590, 550, 640, 520, 380, 480, 630, 640, 610],
+                influence: "Segunda maior economia da América do Sul. Importante fornecedor de farelo de soja, alimentos congelados e minerais energéticos."
+            },
+            "ARE": {
+                name: "Emirados Árabes Unidos", flag: "🇦🇪", region: "Oriente Médio",
+                gdp: 535, rank: 26, perCapita: 53900, inflation: "2.1%", population: "10 Mi",
+                sectors: { services: 54.0, industry: 45.0, agriculture: 1.0 },
+                highlights: ["Hub Aéreo & Logístico (Dubai)", "Petróleo Bruto", "Finanças Globais", "Parceiros: Índia, China, Japão, EUA"],
+                history: [370, 360, 390, 420, 410, 350, 415, 507, 504, 535],
+                influence: "Dubai é o maior hub de aviação, turismo executivo, comércio e fundos de capital de risco entre o Ocidente e a Ásia."
+            },
+            "NOR": {
+                name: "Noruega", flag: "🇳🇴", region: "Europa",
+                gdp: 526, rank: 27, perCapita: 94800, inflation: "3.0%", population: "5.5 Mi",
+                sectors: { services: 61.0, industry: 37.0, agriculture: 2.0 },
+                highlights: ["Gás Natural para Europa", "Fundo Soberano de $1.6T", "Salmão", "Parceiros: Reino Unido, Alemanha, França"],
+                history: [388, 370, 398, 434, 404, 362, 490, 579, 485, 526],
+                influence: "Fornecedor número um de Gás Natural da Europa e gestor do maior Fundo Soberano do planeta (investido em milhares de empresas mundiais)."
+            },
+            "IRN": {
+                name: "Irã", flag: "🇮🇷", region: "Oriente Médio",
+                gdp: 460, rank: 28, perCapita: 5200, inflation: "35.0%", population: "89 Mi",
+                sectors: { services: 51.0, industry: 38.0, agriculture: 11.0 },
+                highlights: ["Petróleo Bruto", "Petroquímica", "Gás Natural", "Parceiros: China, Iraque, EAU"],
+                history: [385, 415, 440, 330, 280, 240, 360, 410, 425, 460],
+                influence: "Detém algumas das maiores reservas de hidrocarbonetos do planeta com papel geopolítico decisivo no Estreito de Ormuz."
+            },
+            "THA": {
+                name: "Tailândia", flag: "🇹🇭", region: "Sudeste Asiático",
+                gdp: 520, rank: 29, perCapita: 7400, inflation: "0.8%", population: "70 Mi",
+                sectors: { services: 58.0, industry: 34.0, agriculture: 8.0 },
+                highlights: ["Peças Automotivas", "Turismo Global", "Discos Rígidos (HDDs)", "Parceiros: China, EUA, Japão"],
+                history: [400, 415, 455, 505, 544, 500, 505, 495, 514, 520],
+                influence: "Centro automobilístico de montagem ('Detroit da Ásia') e um dos destinos turísticos mais frequentados do globo."
+            },
+            "SGP": {
+                name: "Singapura", flag: "🇸🇬", region: "Sudeste Asiático",
+                gdp: 525, rank: 30, perCapita: 88400, inflation: "2.4%", population: "5.9 Mi",
+                sectors: { services: 71.0, industry: 28.5, agriculture: 0.5 },
+                highlights: ["Bancos Off-shore", "Refino e Armazenamento", "Biotecnologia", "Parceiros: China, Hong Kong, EUA, Malásia"],
+                history: [308, 318, 343, 376, 375, 345, 423, 498, 501, 525],
+                influence: "Porta de entrada financeira e comercial da Ásia. Possui um dos portos de contêineres mais movimentados e eficientes da Terra."
+            },
+            "VNM": {
+                name: "Vietnã", flag: "🇻🇳", region: "Sudeste Asiático",
+                gdp: 470, rank: 31, perCapita: 4620, inflation: "3.8%", population: "100 Mi",
+                sectors: { services: 42.5, industry: 38.5, agriculture: 19.0 },
+                highlights: ["Eletrônicos (Samsung)", "Calçados & Têxtil", "Café Robusta", "Parceiros: EUA, China, Coreia do Sul"],
+                history: [239, 257, 281, 310, 334, 343, 366, 408, 430, 470],
+                influence: "A estrela em ascensão na manufatura têxtil e eletrônica, atraindo grandes multinacionais que migram suas linhas da China."
+            },
+            "ISR": {
+                name: "Israel", flag: "🇮🇱", region: "Oriente Médio",
+                gdp: 530, rank: 32, perCapita: 53500, inflation: "3.2%", population: "9.8 Mi",
+                sectors: { services: 80.0, industry: 18.0, agriculture: 2.0 },
+                highlights: ["Cibersegurança", "Chips & IA (Intel Labs)", "Agritech (Irrigação)", "Parceiros: EUA, China, Alemanha"],
+                history: [300, 320, 355, 373, 396, 407, 488, 525, 510, 530],
+                influence: "Conhecido como 'Nação Startup'. É um dos maiores polos mundiais de inovação em cibersegurança, defesa eletrônica e semicondutores."
+            },
+            "MYS": {
+                name: "Malásia", flag: "🇲🇾", region: "Sudeste Asiático",
+                gdp: 440, rank: 33, perCapita: 13300, inflation: "2.0%", population: "33 Mi",
+                sectors: { services: 54.0, industry: 38.0, agriculture: 8.0 },
+                highlights: ["Encapsulamento de Chips", "Gás GNL", "Óleo de Palma", "Parceiros: China, Singapura, EUA"],
+                history: [300, 300, 320, 360, 365, 340, 375, 407, 415, 440],
+                influence: "Controla cerca de 13% do mercado global de testes e empacotamento final de semicondutores para computadores."
+            },
+            "PHL": {
+                name: "Filipinas", flag: "🇵🇭", region: "Sudeste Asiático",
+                gdp: 470, rank: 34, perCapita: 4100, inflation: "3.3%", population: "115 Mi",
+                sectors: { services: 61.0, industry: 29.0, agriculture: 10.0 },
+                highlights: ["Call Centers Globais (BPO)", "Remessas de Imigrantes", "Montagem Tech", "Parceiros: China, Japão, EUA"],
+                history: [306, 318, 328, 346, 376, 361, 394, 404, 437, 470],
+                influence: "Líder mundial em outsourcing de processos de negócios e call centers para grandes corporações dos EUA e Europa."
+            },
+            "ZAF": {
+                name: "África do Sul", flag: "🇿🇦", region: "África",
+                gdp: 400, rank: 35, perCapita: 6600, inflation: "4.8%", population: "60 Mi",
+                sectors: { services: 68.0, industry: 29.0, agriculture: 3.0 },
+                highlights: ["Mineração de Platina & Ouro", "Vinhos", "Mercado Bancário", "Parceiros: China, EUA, Alemanha"],
+                history: [350, 320, 290, 350, 370, 335, 419, 405, 380, 400],
+                influence: "Maior centro financeiro da África e detentora das maiores reservas conhecidas de platina e metais raros."
+            },
+            "EGY": {
+                name: "Egito", flag: "🇪🇬", region: "África",
+                gdp: 380, rank: 36, perCapita: 3500, inflation: "27.0%", population: "106 Mi",
+                sectors: { services: 51.0, industry: 37.0, agriculture: 12.0 },
+                highlights: ["Pedágio Canal de Suez", "Gás Natural", "Turismo Histórico", "Parceiros: China, EAU, Arábia Saudita, Itália"],
+                history: [300, 330, 335, 235, 250, 360, 400, 470, 395, 380],
+                influence: "Guardião do Canal de Suez, por onde transita ~12% de todo o volume comercial marítimo global e petroleiros."
+            },
+            "CHL": {
+                name: "Chile", flag: "🇨🇱", region: "América do Sul",
+                gdp: 335, rank: 37, perCapita: 17300, inflation: "3.5%", population: "19.5 Mi",
+                sectors: { services: 63.0, industry: 33.0, agriculture: 4.0 },
+                highlights: ["Mineração de Cobre (Codelco)", "Lítio de Salar", "Vinhos & Frutas", "Parceiros: China, EUA, Japão"],
+                history: [240, 250, 275, 295, 278, 253, 317, 301, 335, 335],
+                influence: "Maior produtor e exportador de Cobre do planeta, essencial para a fiação de redes elétricas e motores de carros elétricos."
+            },
+            "COL": {
+                name: "Colômbia", flag: "🇨🇴", region: "América do Sul",
+                gdp: 385, rank: 38, perCapita: 7300, inflation: "6.8%", population: "52 Mi",
+                sectors: { services: 62.0, industry: 31.0, agriculture: 7.0 },
+                highlights: ["Café Suave", "Petróleo Bruto", "Flores de Corte", "Parceiros: EUA, China, Panamá"],
+                history: [293, 283, 311, 334, 323, 270, 318, 344, 363, 385],
+                influence: "Terceira maior economia da América do Sul e grande produtora de alimentos de exportação de alta qualidade."
+            },
+            "QAT": {
+                name: "Catar", flag: "🇶🇦", region: "Oriente Médio",
+                gdp: 220, rank: 39, perCapita: 82000, inflation: "1.4%", population: "2.7 Mi",
+                sectors: { services: 40.0, industry: 59.5, agriculture: 0.5 },
+                highlights: ["Gás Natural Liquefeito (GNL)", "Fundo Soberano (QIA)", "Companhia Aérea Qatar", "Parceiros: China, Índia, Japão, Coreia"],
+                history: [160, 150, 166, 183, 175, 144, 179, 236, 213, 220],
+                influence: "Um dos maiores exportadores mundiais de Gás Natural Liquefeito (GNL) e detentor de uma das maiores rendas per capita do planeta."
+            }
+        };
+
+        const GLOBAL_TOTAL_GDP = 110000; // Total mundial projetado (~110 Trilhões USD)
+
+        let sectorsChartInstance = null;
+        let historyChartInstance = null;
+        let selectedCountryCode = "BRA";
+
+        function createGenericCountryData(code) {
+            return {
+                name: code, flag: "🌐", region: "Global",
+                gdp: Math.floor(Math.random() * 150) + 15, rank: "50+", perCapita: 4500,
+                inflation: "3.5%", population: "15 Mi",
+                sectors: { services: 58.0, industry: 27.0, agriculture: 15.0 },
+                highlights: ["Agricultura Local", "Comércio Regional", "Serviços"],
+                history: [20, 25, 30, 32, 35, 33, 38, 42, 45, 50],
+                influence: "Esta nação contribui de forma contínua para a estabilidade comercial de sua sub-região e ecossistema local."
+            };
+        }
+
+        // Função Centralizada para Atualização de País Selecionado
+        function selectCountry(code) {
+            const data = countriesData[code] || createGenericCountryData(code);
+            selectedCountryCode = code;
+
+            // Highlight visual no SVG
+            d3.selectAll(".country").classed("selected", false);
+            d3.select(`#country-${code}`).classed("selected", true);
+
+            // Atualização de Textos
+            document.getElementById("countryFlag").innerText = data.flag;
+            document.getElementById("countryName").innerText = data.name;
+            document.getElementById("countryRegion").innerText = data.region;
+            document.getElementById("gdpRank").innerText = typeof data.rank === "number" ? `#${data.rank}` : data.rank;
+
+            document.getElementById("gdpTotal").innerText = data.gdp >= 1000 
+                ? `$${(data.gdp / 1000).toFixed(2)} Tri` 
+                : `$${data.gdp} Bi`;
+
+            const share = ((data.gdp / GLOBAL_TOTAL_GDP) * 100).toFixed(2);
+            document.getElementById("gdpGlobalShare").innerText = `${share}%`;
+
+            document.getElementById("gdpPerCapita").innerText = `$${data.perCapita.toLocaleString("pt-BR")}`;
+            document.getElementById("inflationRate").innerText = data.inflation;
+            document.getElementById("populationCount").innerText = data.population;
+
+            document.getElementById("sectorServices").innerText = `${data.sectors.services}%`;
+            document.getElementById("sectorIndustry").innerText = `${data.sectors.industry}%`;
+            document.getElementById("sectorAgriculture").innerText = `${data.sectors.agriculture}%`;
+
+            document.getElementById("economicInfluence").innerText = data.influence;
+
+            // Chips de Highlights
+            const chipsContainer = document.getElementById("highlightsChips");
+            chipsContainer.innerHTML = "";
+            data.highlights.forEach(item => {
+                const span = document.createElement("span");
+                span.className = "bg-indigo-950/70 border border-indigo-800/60 text-indigo-300 text-[11px] px-2.5 py-1 rounded-lg font-medium";
+                span.innerText = item;
+                chipsContainer.appendChild(span);
+            });
+
+            // Atualizar Gráficos
+            renderSectorsChart(data.sectors);
+            renderHistoryChart(data.history);
+        }
+
+        function renderSectorsChart(sectors) {
+            const ctx = document.getElementById("sectorsChart").getContext("2d");
+            if (sectorsChartInstance) sectorsChartInstance.destroy();
+
+            sectorsChartInstance = new Chart(ctx, {
+                type: "doughnut",
+                data: {
+                    labels: ["Serviços", "Indústria", "Agricultura"],
+                    datasets: [{
+                        data: [sectors.services, sectors.industry, sectors.agriculture],
+                        backgroundColor: ["#10b981", "#3b82f6", "#f59e0b"],
+                        borderWidth: 2,
+                        borderColor: "#090d16"
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    cutout: "70%"
+                }
+            });
+        }
+
+        function renderHistoryChart(history) {
+            const ctx = document.getElementById("historyChart").getContext("2d");
+            if (historyChartInstance) historyChartInstance.destroy();
+
+            const years = [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
+
+            historyChartInstance = new Chart(ctx, {
+                type: "line",
+                data: {
+                    labels: years,
+                    datasets: [{
+                        label: "PIB (Bilhões USD)",
+                        data: history,
+                        borderColor: "#38bdf8",
+                        backgroundColor: "rgba(56, 189, 248, 0.1)",
+                        fill: true,
+                        tension: 0.35,
+                        pointRadius: 3,
+                        pointBackgroundColor: "#38bdf8"
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { color: "#1f2937" }, ticks: { color: "#9ca3af", font: { size: 10 } } },
+                        y: { grid: { color: "#1f2937" }, ticks: { color: "#9ca3af", font: { size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        // D3 World Map
+        function initWorldMap() {
+            const container = document.getElementById("mapContainer");
+            const width = container.clientWidth || 600;
+            const height = container.clientHeight || 400;
+
+            const svg = d3.select("#worldMap")
+                .attr("viewBox", `0 0 ${width} ${height}`)
+                .attr("preserveAspectRatio", "xMidYMid meet");
+
+            const g = svg.append("g");
+
+            const projection = d3.geoMercator()
+                .scale(width / 6.2)
+                .translate([width / 2, height / 1.5]);
+
+            const path = d3.geoPath().projection(projection);
+
+            const zoom = d3.zoom()
+                .scaleExtent([1, 8])
+                .on("zoom", (event) => g.attr("transform", event.transform));
+
+            svg.call(zoom);
+
+            document.getElementById("zoomInBtn").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 1.4);
+            document.getElementById("zoomOutBtn").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 0.7);
+            document.getElementById("resetMapBtn").onclick = () => svg.transition().duration(300).call(zoom.transform, d3.zoomIdentity);
+
+            d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json")
+                .then(data => {
+                    document.getElementById("mapLoading").style.display = "none";
+                    const countries = topojson.feature(data, data.objects.countries).features;
+
+                    const getColor = (gdp) => {
+                        if (!gdp) return "#374151";
+                        if (gdp >= 2000) return "#10b981";
+                        if (gdp >= 500) return "#3b82f6";
+                        if (gdp >= 100) return "#f59e0b";
+                        return "#6b7280";
+                    };
+
+                    const isoMap = {
+                        "840": "USA", "156": "CHN", "276": "DEU", "392": "JPN",
+                        "356": "IND", "826": "GBR", "250": "FRA", "076": "BRA",
+                        "380": "ITA", "124": "CAN", "643": "RUS", "484": "MEX",
+                        "036": "AUS", "410": "KOR", "724": "ESP", "360": "IDN",
+                        "528": "NLD", "792": "TUR", "682": "SAU", "756": "CHE",
+                        "616": "POL", "158": "TWN", "056": "BEL", "752": "SWE",
+                        "032": "ARG", "784": "ARE", "578": "NOR", "364": "IRN",
+                        "764": "THA", "702": "SGP", "704": "VNM", "376": "ISR",
+                        "458": "MYS", "608": "PHL", "710": "ZAF", "818": "EGY",
+                        "152": "CHL", "170": "COL", "634": "QAT"
+                    };
+
+                    g.selectAll("path")
+                        .data(countries)
+                        .enter()
+                        .append("path")
+                        .attr("d", path)
+                        .attr("class", "country")
+                        .attr("id", d => `country-${isoMap[d.id] || d.id}`)
+                        .attr("fill", d => {
+                            const code = isoMap[d.id];
+                            return getColor(countriesData[code] ? countriesData[code].gdp : null);
+                        })
+                        .on("mouseover", (event, d) => {
+                            const code = isoMap[d.id];
+                            const c = countriesData[code];
+                            document.getElementById("mapHoverInfo").innerText = c ? `${c.name} ($${c.gdp}B)` : "País Reconhecido";
+                        })
+                        .on("mouseout", () => {
+                            document.getElementById("mapHoverInfo").innerText = "Passe o cursor sobre um país";
+                        })
+                        .on("click", (event, d) => {
+                            const code = isoMap[d.id] || d.id;
+                            selectCountry(code);
+                        });
+
+                    selectCountry("BRA");
+                })
+                .catch(err => {
+                    console.error("Erro ao carregar o mapa topojson:", err);
+                    document.getElementById("mapLoading").innerHTML = "<p class='text-red-400 text-xs'>Erro ao carregar mapa. Use o campo de busca ou o ranking lateral.</p>";
+                    selectCountry("BRA");
+                });
+        }
+
+        function setupSearchInput() {
+            const input = document.getElementById("searchInput");
+            input.addEventListener("input", (e) => {
+                const q = e.target.value.toLowerCase().trim();
+                if (!q) return;
+                for (const [code, country] of Object.entries(countriesData)) {
+                    if (country.name.toLowerCase().includes(q) || code.toLowerCase() === q) {
+                        selectCountry(code);
+                        break;
+                    }
+                }
+            });
+        }
+
+        function setupRankModal() {
+            const modal = document.getElementById("rankModal");
+            const toggleBtn = document.getElementById("toggleRankBtn");
+            const closeBtn = document.getElementById("closeRankBtn");
+            const rankList = document.getElementById("rankList");
+
+            toggleBtn.onclick = () => {
+                renderRankList("gdp");
+                modal.classList.remove("hidden");
+            };
+            closeBtn.onclick = () => modal.classList.add("hidden");
+
+            document.getElementById("sortByGdp").onclick = () => renderRankList("gdp");
+            document.getElementById("sortByPerCapita").onclick = () => renderRankList("perCapita");
+
+            function renderRankList(criteria) {
+                rankList.innerHTML = "";
+                const sorted = Object.entries(countriesData).sort((a, b) => b[1][criteria] - a[1][criteria]);
+                
+                sorted.forEach(([code, country], idx) => {
+                    const item = document.createElement("div");
+                    item.className = "flex items-center justify-between p-2.5 bg-gray-950 hover:bg-gray-800/80 rounded-xl cursor-pointer border border-gray-800 transition";
+                    item.onclick = () => {
+                        selectCountry(code);
+                        modal.classList.add("hidden");
+                    };
+
+                    const val = criteria === "gdp" 
+                        ? `$${country.gdp} B` 
+                        : `$${country.perCapita.toLocaleString("pt-BR")}`;
+
+                    item.innerHTML = `
+                        <div class="flex items-center gap-3">
+                            <span class="text-xs font-bold text-gray-500 w-5">#${idx + 1}</span>
+                            <span class="text-xl">${country.flag}</span>
+                            <div>
+                                <h4 class="text-xs font-bold text-gray-200">${country.name}</h4>
+                                <span class="text-[10px] text-gray-400">${country.region}</span>
+                            </div>
+                        </div>
+                        <span class="text-xs font-extrabold text-indigo-400">${val}</span>
+                    `;
+                    rankList.appendChild(item);
+                });
+            }
+        }
+
+        // Inicialização Global da Aplicação
+        window.addEventListener("DOMContentLoaded", () => {
+            initWorldMap();
+            setupSearchInput();
+            setupRankModal();
+        });
+    </script>
+</body>
+</html>
